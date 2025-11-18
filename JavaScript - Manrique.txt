@@ -1,0 +1,180 @@
+const authForm = document.getElementById("auth-form");
+const toggleLink = document.getElementById("toggle-link");
+const formTitle = document.getElementById("form-title");
+const authMessage = document.getElementById("auth-message");
+const roleSelect = document.getElementById("role");
+const logoutBtn = document.getElementById("logout-btn");
+
+const customerSection = document.getElementById("customer-section");
+const adminSection = document.getElementById("admin-section");
+const reserveForm = document.getElementById("reserve-form");
+const customerReservations = document.getElementById("customer-reservations");
+const adminReservations = document.getElementById("admin-reservations");
+
+let isSignUp = false;
+let currentUser = null;
+
+let users = JSON.parse(localStorage.getItem("users")) || [];
+let reservations = JSON.parse(localStorage.getItem("reservations")) || [];
+
+toggleLink.addEventListener("click", (e) => {
+  e.preventDefault();
+  isSignUp = !isSignUp;
+
+  formTitle.textContent = isSignUp ? "Sign Up" : "Sign In";
+  toggleLink.textContent = isSignUp
+    ? "Already have an account? Sign In"
+    : "Don't have an account? Sign Up";
+
+  roleSelect.classList.toggle("hidden", !isSignUp);
+  authForm.reset();
+  authMessage.textContent = "";
+});
+
+authForm.addEventListener("submit", (e) => {
+  e.preventDefault();
+  const username = document.getElementById("username").value.trim();
+  const password = document.getElementById("password").value.trim();
+  const role = roleSelect.value;
+
+  if (isSignUp) {
+    if (users.find((u) => u.username === username)) {
+      authMessage.textContent = "Username already exists!";
+      authMessage.style.color = "red";
+      return;
+    }
+
+    users.push({ username, password, role });
+    localStorage.setItem("users", JSON.stringify(users));
+
+    authMessage.textContent = "Sign up successful! Please log in.";
+    authMessage.style.color = "green";
+
+    isSignUp = false;
+    formTitle.textContent = "Sign In";
+    toggleLink.textContent = "Don't have an account? Sign Up";
+    roleSelect.classList.add("hidden");
+  } else {
+    const user = users.find(
+      (u) => u.username === username && u.password === password
+    );
+
+    if (!user) {
+      authMessage.textContent = "Invalid username or password!";
+      authMessage.style.color = "red";
+      return;
+    }
+
+    currentUser = user;
+
+    authForm.classList.add("hidden");
+    toggleLink.classList.add("hidden");
+    logoutBtn.classList.remove("hidden");
+
+    if (user.role === "customer") {
+      customerSection.classList.remove("hidden");
+      loadCustomerReservations();
+    } else {
+      adminSection.classList.remove("hidden");
+      loadAdminReservations();
+    }
+  }
+});
+
+logoutBtn.addEventListener("click", () => {
+  currentUser = null;
+  authForm.classList.remove("hidden");
+  toggleLink.classList.remove("hidden");
+  logoutBtn.classList.add("hidden");
+  customerSection.classList.add("hidden");
+  adminSection.classList.add("hidden");
+  authForm.reset();
+});
+
+reserveForm.addEventListener("submit", (e) => {
+  e.preventDefault();
+  const date = document.getElementById("res-date").value;
+  const time = document.getElementById("res-time").value;
+  const size = document.getElementById("party-size").value;
+  const notes = document.getElementById("notes").value;
+
+  reservations.push({
+    id: Date.now(),
+    customer: currentUser.username,
+    date,
+    time,
+    size,
+    notes,
+    status: "Pending",
+  });
+
+  localStorage.setItem("reservations", JSON.stringify(reservations));
+  reserveForm.reset();
+  loadCustomerReservations();
+});
+
+function loadCustomerReservations() {
+  customerReservations.innerHTML = "";
+  const myReservations = reservations.filter(
+    (r) => r.customer === currentUser.username
+  );
+
+  if (myReservations.length === 0) {
+    customerReservations.innerHTML = "<p>No reservations yet.</p>";
+    return;
+  }
+
+  myReservations.forEach((r) => {
+    const div = document.createElement("div");
+    div.classList.add("reservation-card");
+    div.innerHTML = `
+      <p><strong>Date:</strong> ${r.date}</p>
+      <p><strong>Time:</strong> ${r.time}</p>
+      <p><strong>Party Size:</strong> ${r.size}</p>
+      <p><strong>Status:</strong> ${r.status}</p>
+      <p><strong>Notes:</strong> ${r.notes || "None"}</p>
+    `;
+    customerReservations.appendChild(div);
+  });
+}
+
+function loadAdminReservations() {
+  adminReservations.innerHTML = "";
+
+  if (reservations.length === 0) {
+    adminReservations.innerHTML = "<p>No reservations found.</p>";
+    return;
+  }
+
+  reservations.forEach((r) => {
+    const div = document.createElement("div");
+    div.classList.add("reservation-card");
+    div.innerHTML = `
+      <p><strong>Customer:</strong> ${r.customer}</p>
+      <p><strong>Date:</strong> ${r.date}</p>
+      <p><strong>Time:</strong> ${r.time}</p>
+      <p><strong>Party Size:</strong> ${r.size}</p>
+      <p><strong>Status:</strong> ${r.status}</p>
+      <p><strong>Notes:</strong> ${r.notes || "None"}</p>
+      <button data-id="${r.id}" class="approve-btn">Approve</button>
+      <button data-id="${r.id}" class="decline-btn">Decline</button>
+    `;
+    adminReservations.appendChild(div);
+  });
+
+  document.querySelectorAll(".approve-btn").forEach((btn) =>
+    btn.addEventListener("click", () => updateStatus(btn.dataset.id, "Approved"))
+  );
+  document.querySelectorAll(".decline-btn").forEach((btn) =>
+    btn.addEventListener("click", () => updateStatus(btn.dataset.id, "Declined"))
+  );
+}
+
+function updateStatus(id, status) {
+  const res = reservations.find((r) => r.id == id);
+  if (res) {
+    res.status = status;
+    localStorage.setItem("reservations", JSON.stringify(reservations));
+    loadAdminReservations();
+  }
+}
